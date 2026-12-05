@@ -144,6 +144,7 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
     </div>`;
   const form = $("#user .add-form");
   form.parentNode.insertBefore(box, form);
+  const voice = window.PLVoice && PLVoice.mount({ input: $("#ai-q"), before: $(".ai-in", box), sendButton: $("#ai-send") });
   if (AUTH) PLAUTH.mount($("#ai-gate"), $("#ai-tools"));
 
   if (LOCKED) { $("#ai-cfgbtn").style.display = "none"; $("#ai-set").remove(); }
@@ -259,9 +260,11 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
 
   /* ---------- Chat ---------- */
   const hist = [];
+  let chatBusy = false;
   const bubble = (cls, html) => { const d = document.createElement("div"); d.className = "ai-msg " + cls; d.innerHTML = html; $("#ai-log").appendChild(d); $("#ai-log").scrollTop = 1e6; return d; };
   async function send() {
-    const q = $("#ai-q").value.trim(); if (!q) return;
+    const q = $("#ai-q").value.trim(); if (!q || chatBusy || (voice && voice.recording())) return;
+    chatBusy = true; $("#ai-send").disabled = true;
     $("#ai-q").value = ""; bubble("u", esc(q));
     const wait = bubble("a", "…");
     const ctx = val("f-pl") ? `\n(The learner is currently typing in the form: Polish="${val("f-pl")}", English="${val("f-en")}")` : "";
@@ -270,6 +273,7 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
       const a = await ask([{ role: "system", content: SYS_CHAT + ctx }].concat(hist.slice(-10)), { max: 500 });
       hist.push({ role: "assistant", content: a }); wait.innerHTML = fmt(a);
     } catch (e) { hist.pop(); wait.innerHTML = `<span class="bad">${esc(errText(e))}</span>`; }
+    chatBusy = false; $("#ai-send").disabled = false;
     $("#ai-log").scrollTop = 1e6;
   }
   $("#ai-send").onclick = send;

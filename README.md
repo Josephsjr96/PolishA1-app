@@ -27,6 +27,10 @@ iOS — Share → Add to Home Screen
 Desktop — install icon in the address bar
 
 🔊 Sound
+🎙 Voice conversation: open **Pan Tutor** or the **AI Assistant** in My Polish, choose Polish or English, and press **Record voice**. Allow microphone access, speak, press **Stop**, review or edit the transcript, then press **Send** / **Ask**. Cancel restores your previous draft. Closing the tutor or leaving the page stops its microphone.
+
+Voice uses the browser's Web Speech recognition service, which may process audio online. It needs HTTPS or localhost and a browser with a working speech recognition service (usually Chrome or Edge); Chromium builds may expose the API without a working service. Unsupported browsers retain typed chat. The existing AI receives the reviewed text, not an audio file. No audio recording is stored by this app. AI replies appear in the conversation; tap bold Polish phrases to hear their pronunciation.
+
 Text-to-speech uses your browser's Polish voice — no audio files
 
 Sound effects generated with the Web Audio API — zero kilobytes
