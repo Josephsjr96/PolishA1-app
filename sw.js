@@ -4,7 +4,7 @@
    folder as the app's .html file (must be named sw.js, or update the
    register("sw.js") path in the app if you rename it). */
 
-const CACHE_NAME = "polish-a1-audio-notes-v2";
+const CACHE_NAME = "polish-a1-simple-voice-v3";
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
