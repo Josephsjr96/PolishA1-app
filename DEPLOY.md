@@ -27,3 +27,14 @@ Origin = scheme + host only. Page `https://yourname.github.io/polish/` → origi
 
 Upload to the site repo: `a1polish.html`, `ai-helper.js` (Worker URL is already set inside), and the other `.js` files.
 Never put the DeepSeek key in any file.
+
+
+## Backend voice messages
+
+`POST /voice` on the same Worker accepts multipart `audio`, `language` (`auto`, `pl`, or `en`), and JSON `messages`. It returns `{ "transcript": "…", "reply": "…" }`. The existing JSON text-chat endpoint is unchanged.
+
+Add a **Workers AI binding** named `AI` to `flat-waterfall-436c`. It runs `@cf/openai/whisper-large-v3-turbo`; the existing `DEEPSEEK_KEY` is used for tutor replies. Preserve existing secrets and `ALLOWED_ORIGINS` when deploying. No OpenAI API key is used. Add a Rate Limiting binding `VOICE_RL` with 8 requests per 60 seconds (namespace 1042), enable Worker logs and traces, and deploy the updated `deepseek-proxy-worker.js` before the frontend files. Do not log request audio or transcripts.
+
+The server bounds uploads to 2 MB of audio plus 64 KB form overhead, rejects unsupported content types and origins, and returns explicit errors for rate limits, empty speech, and unavailable providers. Notes are not persisted by the Worker. Cloudflare Workers AI usage is billed or limited according to your account plan. Diagnostics at the Worker URL should report both `keyConfigured: true` and `voiceConfigured: true`.
+
+Checks: `node tests/voice-worker.test.mjs` runs backend contract tests. `node tests/voice-browser.cjs` runs browser integration checks with Playwright installed and Chromium available; `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` can override their paths. It uses a simulated microphone with native MediaRecorder, intercepted AI responses, and no browser SpeechRecognition. Live backend transcription was also verified using a seven-second public Whisper audio fixture converted to WebM/Opus.

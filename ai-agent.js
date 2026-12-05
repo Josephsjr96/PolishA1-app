@@ -57,7 +57,7 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   document.body.appendChild(fab); document.body.appendChild(panel);
 
   const body = $("#ag-body"), input = $("#ag-in"), sendBtn = $("#ag-send");
-  const voice = window.PLVoice && PLVoice.mount({ input, before: $(".ag-f", panel), sendButton: sendBtn });
+  const voice = window.PLVoice && PLVoice.mount({ input, before: $(".ag-f", panel), sendButton: sendBtn, onSend: sendVoice });
   let hist = [], busy = false;
   try { hist = JSON.parse(localStorage.getItem(HKEY) || "[]").slice(-20); } catch (e) {}
   const persist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist.slice(-20))); } catch (e) {} };
@@ -100,6 +100,23 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
     if (!PLAUTH.session()) { gateBubble("login"); return false; }
     if (!PLAUTH.subscribed()) { await PLAUTH.refreshSub(); if (!PLAUTH.subscribed()) { gateBubble("subscribe"); return false; } }
     return true;
+  }
+
+  async function sendVoice(audio, language) {
+    if (busy) throw new Error("Wait for the tutor’s reply before sending another message.");
+    if (!window.PLAI?.askVoice) throw new Error("The voice helper isn’t loaded. Please refresh the app.");
+    busy = true; sendBtn.disabled = true;
+    try {
+      if (!(await ensureAccess())) throw new Error("Open My Polish to check your AI access.");
+      typing(true);
+      const context = "\nThe learner is currently in: " + (tabLabel() || "Polish practice");
+      const { transcript, reply } = await PLAI.askVoice(audio, language, [{ role: "system", content: SYS + context }].concat(hist.slice(-10)));
+      typing(false);
+      const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
+      PLVoice.attachAudio(note, audio);
+      hist.push({ role: "user", content: transcript }, { role: "assistant", content: reply });
+      persist(); bubble("a", fmt(reply));
+    } finally { typing(false); busy = false; sendBtn.disabled = false; chips(); }
   }
 
   async function send(text) {

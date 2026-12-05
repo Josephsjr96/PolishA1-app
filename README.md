@@ -27,9 +27,11 @@ iOS — Share → Add to Home Screen
 Desktop — install icon in the address bar
 
 🔊 Sound
-🎙 Voice conversation: open **Pan Tutor** or the **AI Assistant** in My Polish, choose Polish or English, and press **Record voice**. Allow microphone access, speak, press **Stop**, review or edit the transcript, then press **Send** / **Ask**. Cancel restores your previous draft. Closing the tutor or leaving the page stops its microphone.
+🎙 Voice messages: open **Pan Tutor** or the **AI Assistant** in My Polish. Hold the microphone and release to preview, or tap once to record hands-free and press **Stop**. Listen back, **Delete**, or **Send voice**. Notes can be up to one minute / 2 MB. Closing the tutor or switching away stops the microphone and keeps a preview; closing the page loses unsent audio. Typed drafts remain unchanged.
 
-Voice uses the browser's Web Speech recognition service, which may process audio online. It needs HTTPS or localhost and a browser with a working speech recognition service (usually Chrome or Edge); Chromium builds may expose the API without a working service. Unsupported browsers retain typed chat. The existing AI receives the reviewed text, not an audio file. No audio recording is stored by this app. AI replies appear in the conversation; tap bold Polish phrases to hear their pronunciation.
+The browser records audio with MediaRecorder; it does not transcribe speech. Only when you send, audio is uploaded to the configured Cloudflare Worker. Workers AI Whisper transcribes it there, and the transcript is passed to the existing DeepSeek tutor with conversation history. Both the transcript and reply appear in the chat. Choose Auto, Polish, or English for recognition. HTTPS or localhost and microphone permission are required. No extra API key is needed in the browser, and browser speech recognition is not used.
+
+Audio is kept in memory on your device for preview and playback in the current chat, and processed transiently on the backend. The app does not save audio to a server, localStorage, or the offline cache. Chat history stores text only; sent voice playback disappears when the chat rerenders or the page reloads. Typed chat remains available if recording is unsupported. Tap bold Polish phrases in tutor replies to hear pronunciation.
 
 Text-to-speech uses your browser's Polish voice — no audio files
 
