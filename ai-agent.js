@@ -57,6 +57,7 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   document.body.appendChild(fab); document.body.appendChild(panel);
 
   const body = $("#ag-body"), input = $("#ag-in"), sendBtn = $("#ag-send");
+  const voice = window.PLVoice && PLVoice.mount({ input, before: $(".ag-f", panel), sendButton: sendBtn });
   let hist = [], busy = false;
   try { hist = JSON.parse(localStorage.getItem(HKEY) || "[]").slice(-20); } catch (e) {}
   const persist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist.slice(-20))); } catch (e) {} };
@@ -103,7 +104,7 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
 
   async function send(text) {
     text = (text || "").trim();
-    if (!text || busy) return;
+    if (!text || busy || (voice && voice.recording())) return;
     if (!window.PLAI) return bubble("a err", "The AI helper isn't loaded on this page.");
     input.value = ""; bubble("u", esc(text));
     if (!(await ensureAccess())) return;
@@ -123,10 +124,11 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   }
 
   async function saveLast() {
+    if (busy || (voice && voice.recording())) return;
     const last = [...hist].reverse().find(m => m.role === "assistant");
     if (!last) return bubble("a", "Ask me about a word first, then I can save it for you.");
     if (!(await ensureAccess())) return;
-    busy = true; typing(true);
+    busy = true; sendBtn.disabled = true; typing(true);
     try {
       const raw = await PLAI.ask([{ role: "system", content: 'From the tutor message, pick the single most useful Polish word or short phrase. Reply with ONE JSON object only (json): {"pl":"Polish with correct diacritics","en":"short English meaning"}. If there is none, {"pl":"","en":""}.' }, { role: "user", content: last.content }], { json: true, max: 120 });
       const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
@@ -138,7 +140,7 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
         bubble("a", r === "added" ? "📌 Saved <b data-say=\"" + esc(j.pl) + "\">" + esc(j.pl) + "</b> to My Polish." : r === "dupe" ? "That one is already in My Polish ✓" : "Couldn't save it.");
       }
     } catch (e) { typing(false); bubble("a err", esc(PLAI.errText ? PLAI.errText(e) : "Something went wrong.")); }
-    busy = false; chips();
+    busy = false; sendBtn.disabled = false; chips();
   }
 
   function open() {
@@ -147,11 +149,11 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
     renderAll();
     if (window.matchMedia && matchMedia("(pointer:fine)").matches) input.focus();
   }
-  function close() { panel.classList.remove("open"); fab.classList.remove("open"); }
+  function close() { if (voice) voice.cancel(); panel.classList.remove("open"); fab.classList.remove("open"); }
 
   fab.onclick = open;
   $("#ag-x").onclick = close;
-  $("#ag-new").onclick = () => { hist = []; persist(); renderAll(); };
+  $("#ag-new").onclick = () => { if (busy) return; if (voice) voice.cancel(); hist = []; persist(); renderAll(); };
   sendBtn.onclick = () => send(input.value);
   input.addEventListener("keydown", e => { if (e.key === "Enter") send(input.value); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && panel.classList.contains("open")) close(); });

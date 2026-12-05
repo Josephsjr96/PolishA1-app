@@ -4,12 +4,12 @@
    folder as the app's .html file (must be named sw.js, or update the
    register("sw.js") path in the app if you rename it). */
 
-const CACHE_NAME = "polish-a1-v1";
+const CACHE_NAME = "polish-a1-voice-v1";
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(["./"]))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(["./", "voice-input.js", "ai-helper.js", "ai-agent.js"]))
   );
 });
 
