@@ -59,6 +59,26 @@
     if (!txt) throw new Error("EMPTY");
     return txt.trim();
   }
+  async function askVoice(audio, language, messages) {
+    const proxy = cfg.proxy || PROXY_URL;
+    if (!proxy) throw new Error("Voice messages need the AI server. Typed chat is still available.");
+    const url = new URL(proxy);
+    url.pathname = url.pathname.replace(/\/$/, "") + "/voice";
+    const form = new FormData();
+    const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
+    form.append("audio", audio, "voice-note." + extension);
+    form.append("language", language); form.append("messages", JSON.stringify(messages));
+    const headers = {};
+    if (AUTH) { const token = await PLAUTH.token(); if (!token) throw new Error("Please log in to send a voice message."); headers.Authorization = "Bearer " + token; }
+    let response;
+    try { response = await fetch(url, { method: "POST", headers, body: form, signal: AbortSignal.timeout(90000) }); }
+    catch (e) { throw new Error("Could not reach the voice server. Your recording is saved here; tap Send voice to retry."); }
+    let result;
+    try { result = await response.json(); } catch { throw new Error("The voice server returned an invalid response. Please retry."); }
+    if (!response.ok) throw new Error(result.error || "Could not send this voice message. Please retry.");
+    if (!result.transcript || !result.reply) throw new Error("The voice server did not return a transcript and reply. Please retry.");
+    return result;
+  }
   const parseJSON = t => { t = t.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim(); const a = t.indexOf("{"), b = t.lastIndexOf("}"); return JSON.parse(t.slice(a, b + 1)); };
   /* Visitors get a friendly line plus a short reason code (so a problem can be reported); the owner
      (open the page with #aidev) gets full instructions. */
@@ -144,7 +164,7 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
     </div>`;
   const form = $("#user .add-form");
   form.parentNode.insertBefore(box, form);
-  const voice = window.PLVoice && PLVoice.mount({ input: $("#ai-q"), before: $(".ai-in", box), sendButton: $("#ai-send") });
+  const voice = window.PLVoice && PLVoice.mount({ input: $("#ai-q"), before: $(".ai-in", box), sendButton: $("#ai-send"), onSend: sendVoice });
   if (AUTH) PLAUTH.mount($("#ai-gate"), $("#ai-tools"));
 
   if (LOCKED) { $("#ai-cfgbtn").style.display = "none"; $("#ai-set").remove(); }
@@ -262,6 +282,20 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   const hist = [];
   let chatBusy = false;
   const bubble = (cls, html) => { const d = document.createElement("div"); d.className = "ai-msg " + cls; d.innerHTML = html; $("#ai-log").appendChild(d); $("#ai-log").scrollTop = 1e6; return d; };
+  async function sendVoice(audio, language) {
+    if (chatBusy) throw new Error("Wait for the tutor’s reply before sending another message.");
+    chatBusy = true; $("#ai-send").disabled = true;
+    const wait = bubble("a", "Listening to your voice message…");
+    try {
+      const { transcript, reply } = await askVoice(audio, language, [{ role: "system", content: SYS_CHAT }].concat(hist.slice(-10)));
+      wait.remove();
+      const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
+      PLVoice.attachAudio(note, audio);
+      hist.push({ role: "user", content: transcript }, { role: "assistant", content: reply });
+      bubble("a", fmt(reply));
+    } catch (e) { wait.remove(); throw e; }
+    finally { chatBusy = false; $("#ai-send").disabled = false; }
+  }
   async function send() {
     const q = $("#ai-q").value.trim(); if (!q || chatBusy || (voice && voice.recording())) return;
     chatBusy = true; $("#ai-send").disabled = true;
@@ -278,5 +312,5 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   }
   $("#ai-send").onclick = send;
   $("#ai-q").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
-  window.PLAI = { ask, ready, errText };
+  window.PLAI = { ask, askVoice, ready, errText };
 })();
