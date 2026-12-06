@@ -1,42 +1,29 @@
-/* Polish A1 — service worker
-   Caches the app shell so it opens instantly and works offline once
-   it's been visited at least once. Upload this file in the SAME
-   folder as the app's .html file (must be named sw.js, or update the
-   register("sw.js") path in the app if you rename it). */
-
-const CACHE_NAME = "polish-a1-simple-voice-v3";
-
-self.addEventListener("install", (e) => {
-  self.skipWaiting();
-  e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(["./", "voice-input.js", "ai-helper.js", "ai-agent.js"]))
-  );
+/* Cache this app's complete local shell; online AI remains an optional network feature. */
+const CACHE_NAME = "polish-a1-speaker-mode-v2";
+const SHELL = ["./", "index.html", "app-nav.js", "polish-engine.js", "polish-db.js", "easy-mode.js", "polish-db-additions.js", "voice-input.js", "native-guidance.js", "speaker-profile.js", "NATIVE_SPEAKERS.md", "ai-helper.js", "ai-agent.js", "manifest.json", "icon-192.png", "icon-512.png", "icon-192-maskable.png", "icon-512-maskable.png"];
+const assetURLs = new Set(SHELL.map((path) => new URL(path, self.registration.scope).href));
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([...assetURLs])).then(() => self.skipWaiting()));
 });
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("polish-a1-") && key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
-
-/* Stale-while-revalidate: serve from cache instantly if we have it,
-   and quietly refresh the cache from the network in the background. */
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const network = fetch(e.request)
-        .then((res) => {
-          if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
-  );
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).then(async (response) => {
+      if (response.ok) { const cache = await caches.open(CACHE_NAME); await cache.put(new URL("index.html", self.registration.scope), response.clone()); }
+      return response;
+    }).catch(async () => (await caches.match(new URL("index.html", self.registration.scope))) || Response.error()));
+    return;
+  }
+  if (!assetURLs.has(url.href)) return;
+  const network = fetch(request).then(async (response) => {
+    if (response.ok) { const cache = await caches.open(CACHE_NAME); await cache.put(request, response.clone()); }
+    return response;
+  });
+  event.waitUntil(network.catch(() => {}));
+  event.respondWith(caches.match(request).then((cached) => cached || network).catch(() => Response.error()));
 });

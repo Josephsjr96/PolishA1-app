@@ -5,6 +5,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   const HKEY = "pl_agent_hist_v1";
+  const profile = window.PLProfile;
+  const isNative = () => profile.native();
   const AUTH = () => !!(window.PLAUTH && PLAUTH.enabled);
 
   const SYS = `You are "Pan Tutor", a warm, concise Polish tutor inside a Polish A1 learning app. Reply in simple English, max ~90 words.
@@ -21,7 +23,7 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   #ag-fab.open{display:none}
   #ag-panel{position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:min(400px,calc(100vw - 24px));height:min(72vh,560px);
     background:var(--card);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.55);z-index:150;
-    display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px);opacity:0;visibility:hidden;transition:all .25s ease}
+    display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px);opacity:0;visibility:hidden;transition:transform .25s ease,opacity .25s ease,visibility .25s ease}
   #ag-panel.open{transform:none;opacity:1;visibility:visible}
   .ag-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--accent);color:#fff}
   .ag-h .t{flex:1;line-height:1.2}.ag-h b{font-size:.98rem}.ag-h small{display:block;opacity:.85;font-size:.7rem}
@@ -52,21 +54,27 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   panel.id = "ag-panel"; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Polish tutor");
   panel.innerHTML = `<div class="ag-h"><div class="t"><b>🇵🇱 Pan Tutor</b><small id="ag-ctx">Ask me anything about Polish</small></div>
     <button id="ag-new" title="New chat" aria-label="New chat">🗑</button><button id="ag-x" title="Close" aria-label="Close">✕</button></div>
-    <div class="ag-b" id="ag-body"></div><div class="ag-q" id="ag-q"></div>
+    <div id="ag-profile"></div><div class="ag-b" id="ag-body"></div><div class="ag-q" id="ag-q"></div>
     <div class="ag-f"><input id="ag-in" placeholder="Type your message…" autocomplete="off"><button id="ag-send" aria-label="Send">➤</button></div>`;
   document.body.appendChild(fab); document.body.appendChild(panel);
 
+  profile.mount($("#ag-profile"), true);
   const body = $("#ag-body"), input = $("#ag-in"), sendBtn = $("#ag-send");
   const voice = window.PLVoice && PLVoice.mount({ input, before: $(".ag-f", panel), sendButton: sendBtn, onSend: sendVoice });
   let hist = [], busy = false;
-  try { hist = JSON.parse(localStorage.getItem(HKEY) || "[]").slice(-20); } catch (e) {}
-  const persist = () => { try { localStorage.setItem(HKEY, JSON.stringify(hist.slice(-20))); } catch (e) {} };
+  function loadHistory() {
+    try { const saved = JSON.parse(localStorage.getItem(profile.historyKey(HKEY)) || "[]");
+      return Array.isArray(saved) ? saved.filter(m => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string").slice(-20) : [];
+    } catch (e) { return []; }
+  }
+  hist = loadHistory();
+  const persist = () => { try { localStorage.setItem(profile.historyKey(HKEY), JSON.stringify(hist.slice(-20))); } catch (e) {} };
 
   const tabLabel = () => { const t = $(".tab.active"); return t ? t.firstChild.textContent.trim() : ""; };
   const tabId = () => { const t = $(".tab.active"); return t ? t.dataset.tabid : ""; };
 
   function fmt(t) {
-    return esc(t).replace(/\*\*(.+?)\*\*/g, (m, x) => `<b data-say="${x.replace(/"/g, "&quot;")}">${x}</b>`).replace(/\n/g, "<br>");
+    return esc(t).replace(/\*\*(.+?)\*\*/g, (m, x) => isNative() ? `<strong>${x}</strong>` : `<b data-say="${x.replace(/"/g, "&quot;")}">${x}</b>`).replace(/\n/g, "<br>");
   }
   function bubble(cls, html) {
     const d = document.createElement("div"); d.className = "ag-m " + cls; d.innerHTML = html;
@@ -78,10 +86,11 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   }
   function chips() {
     const first = BY_TAB[tabId()];
-    const list = first ? [first].concat(BASE_CHIPS.slice(1)) : BASE_CHIPS;
+    const list = isNative() ? ["Omówmy niuans", "Porównaj rejestry", "Pomoc w przygotowaniu lekcji", "Sprawdź mój tekst", "Zapisz ostatni zwrot"] : first ? [first].concat(BASE_CHIPS.slice(1)) : BASE_CHIPS;
     $("#ag-q").innerHTML = list.map(c => `<button>${esc(c)}</button>`).join("");
   }
   function welcome() {
+    if (isNative()) return bubble("a", fmt("Cześć. Możemy rozmawiać po polsku o znaczeniu, stylu i nauczaniu języka. Jeśli chcesz korekty tekstu, poproś o nią wprost. Od czego zaczynamy?"));
     bubble("a", fmt("Cześć! I'm Pan Tutor. Ask me how to say something, get a quick quiz, or learn a new phrase. For example: **Dzień dobry** (dzhen DOH-brih) = good morning."));
   }
   function renderAll() {
@@ -105,49 +114,57 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   async function sendVoice(audio, language) {
     if (busy) throw new Error("Wait for the tutor’s reply before sending another message.");
     if (!window.PLAI?.askVoice) throw new Error("The voice helper isn’t loaded. Please refresh the app.");
+    const revision = profile.revision();
     busy = true; sendBtn.disabled = true;
     try {
       if (!(await ensureAccess())) throw new Error("Open My Polish to check your AI access.");
+      if (revision !== profile.revision()) return;
       typing(true);
-      const context = "\nThe learner is currently in: " + (tabLabel() || "Polish practice");
-      const { transcript, reply } = await PLAI.askVoice(audio, language, [{ role: "system", content: SYS + context }].concat(hist.slice(-10)));
+      const context = "\nCurrent app section (not proficiency): " + (tabLabel() || "Polish practice").slice(0,60);
+      const { transcript, reply } = await PLAI.askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS) + context }].concat(hist.slice(-10)));
+      if (revision !== profile.revision()) return;
       typing(false);
       const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
       PLVoice.attachAudio(note, audio);
       hist.push({ role: "user", content: transcript }, { role: "assistant", content: reply });
       persist(); bubble("a", fmt(reply));
-    } finally { typing(false); busy = false; sendBtn.disabled = false; chips(); }
+    } catch (e) { if (revision === profile.revision()) throw e; }
+    finally { typing(false); busy = false; sendBtn.disabled = false; chips(); }
   }
 
   async function send(text) {
     text = (text || "").trim();
     if (!text || busy || (voice && voice.recording())) return;
     if (!window.PLAI) return bubble("a err", "The AI helper isn't loaded on this page.");
+    const revision = profile.revision();
     input.value = ""; bubble("u", esc(text));
-    if (!(await ensureAccess())) return;
+    if (!(await ensureAccess()) || revision !== profile.revision()) return;
     busy = true; sendBtn.disabled = true; typing(true);
     hist.push({ role: "user", content: text });
-    const f = $("#f-pl"), ctx = "\nThe learner is currently in the app section: " + (tabLabel() || "unknown") +
-      (f && f.value.trim() ? '. In the My Polish form they typed: "' + f.value.trim() + '"' : ".");
+    const f = $("#f-pl"), ctx = "\nCurrent app section (not the user's proficiency): " + (tabLabel() || "unknown").slice(0, 60) +
+      (f && f.value.trim() ? '. Form draft, context only; do not proofread unless asked: ' + JSON.stringify(f.value.trim().slice(0, 100)) : ".");
     try {
-      const a = await PLAI.ask([{ role: "system", content: SYS + ctx }].concat(hist.slice(-10)), { max: 450 });
+      const a = await PLAI.ask([{ role: "system", content: profile.prompt("chat", SYS) + ctx }].concat(hist.slice(-10)), { max: isNative() ? 700 : 450 });
+      if (revision !== profile.revision()) return;
       hist.push({ role: "assistant", content: a }); persist(); typing(false); bubble("a", fmt(a));
     } catch (e) {
+      if (revision !== profile.revision()) return;
       hist.pop(); typing(false);
       if (e.message === "LOGIN") gateBubble("login"); else if (e.message === "SUBSCRIBE") gateBubble("subscribe");
       else bubble("a err", esc(PLAI.errText ? PLAI.errText(e) : "Something went wrong."));
-    }
-    busy = false; sendBtn.disabled = false; chips();
+    } finally { busy = false; sendBtn.disabled = false; chips(); }
   }
 
   async function saveLast() {
     if (busy || (voice && voice.recording())) return;
     const last = [...hist].reverse().find(m => m.role === "assistant");
     if (!last) return bubble("a", "Ask me about a word first, then I can save it for you.");
-    if (!(await ensureAccess())) return;
+    const revision = profile.revision();
+    if (!(await ensureAccess()) || revision !== profile.revision()) return;
     busy = true; sendBtn.disabled = true; typing(true);
     try {
       const raw = await PLAI.ask([{ role: "system", content: 'From the tutor message, pick the single most useful Polish word or short phrase. Reply with ONE JSON object only (json): {"pl":"Polish with correct diacritics","en":"short English meaning"}. If there is none, {"pl":"","en":""}.' }, { role: "user", content: last.content }], { json: true, max: 120 });
+      if (revision !== profile.revision()) return;
       const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
       typing(false);
       if (!j.pl) bubble("a", "I couldn't find a word to save in my last answer.");
@@ -156,8 +173,8 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
         const r = addDictToMyPolish({ pl: j.pl, en: j.en || "", pos: "", cat: "Tutor" });
         bubble("a", r === "added" ? "📌 Saved <b data-say=\"" + esc(j.pl) + "\">" + esc(j.pl) + "</b> to My Polish." : r === "dupe" ? "That one is already in My Polish ✓" : "Couldn't save it.");
       }
-    } catch (e) { typing(false); bubble("a err", esc(PLAI.errText ? PLAI.errText(e) : "Something went wrong.")); }
-    busy = false; sendBtn.disabled = false; chips();
+    } catch (e) { if (revision === profile.revision()) { typing(false); bubble("a err", esc(PLAI.errText ? PLAI.errText(e) : "Something went wrong.")); } }
+    finally { busy = false; sendBtn.disabled = false; chips(); }
   }
 
   function open() {
@@ -168,6 +185,12 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   }
   function close() { if (voice) voice.cancel(); panel.classList.remove("open"); fab.classList.remove("open"); }
 
+  document.addEventListener("pl-profile-change", () => {
+    if (voice) voice.cancel();
+    hist = loadHistory(); renderAll();
+    input.placeholder = isNative() ? "Napisz wiadomość…" : "Type your message…";
+  });
+  input.placeholder = isNative() ? "Napisz wiadomość…" : "Type your message…";
   fab.onclick = open;
   $("#ag-x").onclick = close;
   $("#ag-new").onclick = () => { if (busy) return; if (voice) voice.cancel(); hist = []; persist(); renderAll(); };
@@ -177,7 +200,8 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
   $("#ag-q").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const t = b.textContent;
-    if (/Save last word/.test(t)) return saveLast();
+    if (/Save last word|Zapisz ostatni zwrot/.test(t)) return saveLast();
+    if (t === "Sprawdź mój tekst") { input.value = "Sprawdź ten tekst: "; input.focus(); return; }
     if (/How do I say/.test(t)) { input.value = "How do I say "; input.focus(); return; }
     send(t.replace(/^[^\p{L}]+/u, ""));
   });

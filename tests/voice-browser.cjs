@@ -80,6 +80,19 @@ const root = path.resolve(__dirname, '..');
  await hold(helper);await page.mouse.up();
  await helper.getByLabel('Sent voice message').waitFor();
  assert.equal(uploads.length,5);assert.match(await page.locator('#ai-log').textContent(),/Dzień dobry/);
+ // Both native voice paths send the native policy, without prior learner history.
+ await page.evaluate(()=>PLProfile.set('native'));
+ await hold(helper);await page.mouse.up();
+ await page.waitForFunction(()=>!document.querySelector('.ai-box .pl-v-mic').disabled);
+ assert.equal(uploads.length,6);
+ assert.match(uploads[5].messages[0].content,/native Polish mode/);
+ assert.ok(uploads[5].messages[0].content.length<=2500);
+ assert.equal(uploads[5].messages.length,1);
+ await page.locator('#ag-fab').click();await hold(tutor);await page.mouse.up();await sent(7);
+ assert.match(uploads[6].messages[0].content,/native Polish mode/);
+ assert.ok(uploads[6].messages[0].content.length<=2500);
+ assert.equal(uploads[6].messages.length,1);
+ await tutor.getByRole('button',{name:'Close',exact:true}).click();
  // Phone layout: compact recording controls fit and keep the cancel target visible.
  await page.setViewportSize({width:375,height:812});await page.locator('#ag-fab').click();await hold(tutor);
  await tutor.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
@@ -101,6 +114,6 @@ const root = path.resolve(__dirname, '..');
  await pending.locator('#ag-panel').getByRole('button',{name:'Record voice message'}).focus();await pending.keyboard.press('Space');
  await pending.locator('#ag-panel').getByRole('button',{name:'Cancel recording'}).click();await pending.evaluate(()=>grant());
  assert.equal(await pending.evaluate(()=>window.trackStopped),true);
- console.log('PASS: native recording, one-step hold/release upload, slide-left cancellation, swipe-up lock/send, keyboard and Escape, failed upload retry, close cleanup, both chats, text/mic composer toggle, permission races and compact mobile layout. AI responses mocked.');
+ console.log('PASS: native recording, one-step hold/release upload, slide-left cancellation, swipe-up lock/send, keyboard and Escape, failed upload retry, close cleanup, both chats, native-mode voice policy and isolated history, text/mic composer toggle, permission races and compact mobile layout. AI responses mocked.');
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

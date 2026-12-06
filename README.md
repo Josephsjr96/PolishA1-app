@@ -1,3 +1,16 @@
+## Native Polish and learner modes
+
+Choose **I'm a native Polish speaker** or **I'm learning Polish** above the sections, in Pan Tutor, or in the AI writing helper. All three controls stay synchronized, and the choice is saved on this device. Learner mode keeps A1 explanations and pronunciation help. Native mode requests natural Polish, adult discussion, context-sensitive usage and teaching support, with no unsolicited corrections or beginner exercises. Explicit proofreading remains available; changes still require Apply.
+
+The native instructions live in [NATIVE_SPEAKERS.md](NATIVE_SPEAKERS.md). They distinguish genuine errors from dialect, register and style, require uncertainty when appropriate, and ask the model to reconsider teacher feedback. They are embedded in `native-guidance.js` and actually sent with each native chat, entry-check and saved-word-review request. After editing the Markdown, run `python tools/build-native-guidance.py`. The generated file allows offline and direct-file loading without fetching Markdown at runtime. The policy and bounded context fit the existing proxy's 2,500-character system-message limit.
+
+Tutor histories are stored separately per mode; existing learner history is preserved. The writing helper also separates its in-session contexts. Replies arriving after a mode switch are ignored. The service worker caches the new profile/policy assets under a new cache version. Existing course lessons remain the A1 curriculum; native mode changes AI interaction, not the lesson syllabus or underlying model.
+
+Validation: `node tests/speaker-mode.mjs` (install Playwright or set `PLAYWRIGHT_MODULE`) runs 11 browser workflows with mocked AI responses, including both chat paths, proofreading, delayed replies, preserved histories, mobile bounds and offline reload. See `tests/speaker-mode-results.json`. `tests/check-live-native.py` is an optional live smoke check using synthetic examples; it needs the configured proxy to accept the request. Prompt/UI checks do not prove linguistic accuracy. Live examples confirmed the native interaction style, but also exposed an inaccurate grammatical explanation; see `tests/live-native-results.json`. This is a mode and guidance improvement, not a claim of expert-level correctness.
+
+
+---
+
 A single-file Polish learning web app. No build step, no server, no accounts. Just open index.html and go.
 
 Covers greetings, ordering coffee, directions, the alphabet, grammar notes, plus two tabs most apps skip: 💘 Flirt (real lines, and what the answer actually means) and 🤬 Street (swearing — for understanding, not speaking).

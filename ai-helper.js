@@ -15,6 +15,8 @@
   const AUTH = !!(window.PLAUTH && PLAUTH.enabled);
   const LOCKED = !!PROXY_URL && location.hash !== "#aidev";
   const CFG_KEY = "pl_ai_cfg_v1";
+  const profile = window.PLProfile;
+  const isNative = () => profile.native();
   const DEFAULTS = { key: "", model: "deepseek-chat", base: "https://api.deepseek.com", proxy: "" };
   const GRAMMAR_IDS = "g-cz-sz-rz g-c-letter g-l-letter g-nasal g-stress g-greetings g-formal-informal g-sie g-a-ty g-byc g-mam-na-imie g-accusative g-adjective-acc g-poprosze g-ile g-numbers g-questions g-gdzie g-prepositions g-yesno g-modal g-genitive g-z-preposition g-politeness g-adverbs";
 
@@ -144,7 +146,7 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   box.innerHTML = `
     <h3>🤖 AI Assistant <span class="smart-badge" id="ai-state"></span></h3>
     <div class="ai-sub">Checks what you type in the form below, reviews your saved words, and answers questions about Polish.</div>
-    <div id="ai-gate"></div>
+    <div id="ai-profile"></div><div id="ai-gate"></div>
     <div id="ai-tools">
     <div class="ai-row">
       <button class="ai-btn pri" id="ai-check">✨ Check my entry</button>
@@ -164,6 +166,7 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
     </div>`;
   const form = $("#user .add-form");
   form.parentNode.insertBefore(box, form);
+  profile.mount($("#ai-profile"), true);
   const voice = window.PLVoice && PLVoice.mount({ input: $("#ai-q"), before: $(".ai-in", box), sendButton: $("#ai-send"), onSend: sendVoice });
   if (AUTH) PLAUTH.mount($("#ai-gate"), $("#ai-tools"));
 
@@ -203,27 +206,29 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   $("#ai-check").onclick = async () => {
     const pl = val("f-pl");
     if (!pl) return out(`<div class="ai-res bad">Type a Polish word or sentence in the form first.</div>`);
+    const revision = profile.revision();
     const btn = $("#ai-check"); btn.disabled = true; btn.textContent = "Checking…";
     out(`<div class="ai-res">Asking the AI…</div>`);
     try {
       const user = JSON.stringify({ polish: pl, english_typed: val("f-en"), tip_typed: val("f-tip") });
-      const r = parseJSON(await ask([{ role: "system", content: SYS_CHECK }, { role: "user", content: user }], { json: true, max: 500 }));
+      const r = parseJSON(await ask([{ role: "system", content: profile.prompt("check", SYS_CHECK) }, { role: "user", content: user }], { json: true, max: 500 }));
+      if (revision !== profile.revision()) return;
       last = r; showCheck(r, pl);
-    } catch (e) { out(`<div class="ai-res bad">${esc(errText(e))}</div>`); }
-    btn.disabled = false; btn.textContent = "✨ Check my entry";
+    } catch (e) { if (revision === profile.revision()) out(`<div class="ai-res bad">${esc(errText(e))}</div>`); }
+    finally { btn.disabled = false; btn.textContent = "✨ Check my entry"; }
   };
 
   function showCheck(r, orig) {
     const changed = r.corrected && r.corrected !== orig;
-    const mine = window.PLX ? PLX.pronounceText(r.corrected || orig) : "";
+    const mine = !isNative() && window.PLX ? PLX.pronounceText(r.corrected || orig) : "";
     const iss = (r.issues || []).filter(Boolean);
     out(`<div class="ai-res">
-      <div class="${r.ok ? "good" : "bad"}"><b>${r.ok ? "✓ Looks right" : "⚠ Needs attention"}</b></div>
+      <div class="${r.ok ? "good" : "bad"}"><b>${isNative() ? (r.ok ? "Nie widzę jednoznacznego błędu" : "Propozycja korekty do oceny") : (r.ok ? "✓ Looks right" : "⚠ Needs attention")}</b></div>
       ${iss.length ? `<ul style="margin:6px 0 0 18px">${iss.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <div class="k">Polish</div><div>${esc(r.corrected || orig)}${changed ? ` <span class="bad">(you typed: ${esc(orig)})</span>` : ""}</div>
       <div class="k">English</div><div>${esc(r.english || "")}</div>
-      <div class="k">Pronunciation (app engine)</div><div>${esc(mine)}</div>
-      ${r.pronunciation && r.pronunciation.toLowerCase() !== mine.toLowerCase() ? `<div class="k">AI pronunciation (differs — check)</div><div>${esc(r.pronunciation)} <button class="ai-btn" id="ai-usepron" style="padding:3px 8px">use this</button></div>` : ""}
+      ${!isNative() ? `<div class="k">Pronunciation (app engine)</div><div>${esc(mine)}</div>` : ""}
+      ${!isNative() && r.pronunciation && r.pronunciation.toLowerCase() !== mine.toLowerCase() ? `<div class="k">AI pronunciation (differs — check)</div><div>${esc(r.pronunciation)} <button class="ai-btn" id="ai-usepron" style="padding:3px 8px">use this</button></div>` : ""}
       <div class="k">Tip</div><div>${esc(r.tip || "")}</div>
       ${r.grammar ? `<div class="k">Grammar topic</div><div>${esc(r.grammar)}</div>` : ""}
       <div class="ai-row"><button class="ai-btn pri" id="ai-apply">Apply to form</button></div></div>`);
@@ -236,10 +241,12 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
     el.value = v; if (el.dataset) el.dataset.userEdited = "1";
   }
   function applyToForm(r, orig) {
+    const revision = profile.revision();
     const pl = r.corrected || orig;
     setF("f-pl", pl);
     $("#f-pl").dispatchEvent(new Event("input")); /* let the smart helper recompute pron + letters */
     setTimeout(() => {
+      if (revision !== profile.revision()) return;
       ["f-pron", "f-letters"].forEach(id => { const el = $("#" + id); if (el) delete el.dataset.userEdited; });
       if (window.PLX) { setF("f-pron", PLX.pronounceText(pl)); setF("f-letters", PLX.breakdown(pl).map(x => `${x.l} | ${x.s} | ${x.n}`).join("\n")); }
       if (r.english) setF("f-en", r.english);
@@ -255,18 +262,20 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   $("#ai-review").onclick = async () => {
     const words = (typeof userData !== "undefined" && userData.words || []).filter(w => w.type !== "dialogue").slice(0, 40);
     if (!words.length) return out(`<div class="ai-res">You have no saved entries yet.</div>`);
+    const revision = profile.revision();
     const btn = $("#ai-review"); btn.disabled = true; btn.textContent = "Reviewing…";
     out(`<div class="ai-res">Reviewing ${words.length} entries…</div>`);
     const sys = `You proofread a Polish A1 learner's saved entries. Reply with ONE JSON object only (json): {"items":[{"i":number,"ok":true|false,"pl":"corrected Polish","en":"corrected English","note":"very short reason"}]}. Include only entries that have a real problem (misspelling, missing diacritics, wrong/misleading translation). If all are fine return {"items":[]}.`;
     try {
-      const r = parseJSON(await ask([{ role: "system", content: sys }, { role: "user", content: JSON.stringify(words.map((w, i) => ({ i, pl: w.pl, en: w.en }))) }], { json: true, max: 1200 }));
+      const r = parseJSON(await ask([{ role: "system", content: profile.prompt("review", sys) }, { role: "user", content: JSON.stringify(words.map((w, i) => ({ i, pl: w.pl, en: w.en }))) }], { json: true, max: 1200 }));
+      if (revision !== profile.revision()) return;
       const items = (r.items || []).filter(x => x && words[x.i] && !x.ok);
       if (!items.length) out(`<div class="ai-res good">✓ All ${words.length} entries look fine.</div>`);
       else {
         out(`<div class="ai-res"><b>${items.length} possible problem${items.length > 1 ? "s" : ""}</b>${items.map(x => `
           <div class="ai-item"><div><span class="bad">${esc(words[x.i].pl)}</span> → <b>${esc(x.pl || words[x.i].pl)}</b></div>
           <div style="color:var(--muted)">${esc(words[x.i].en)} → ${esc(x.en || words[x.i].en)}</div><div>${esc(x.note || "")}</div>
-          <button class="ai-btn" data-fix="${x.i}" style="margin-top:6px">Fix this entry</button></div>`).join("")}</div>`);
+          <button class="ai-btn" data-fix="${x.i}" style="margin-top:6px">${isNative() ? "Zastosuj propozycję" : "Fix this entry"}</button></div>`).join("")}</div>`);
         $("#ai-out").querySelectorAll("[data-fix]").forEach(b => b.onclick = () => {
           const x = items.find(q => String(q.i) === b.dataset.fix), w = words[x.i];
           if (x.pl) { w.pl = x.pl; w.pron = PLX.pronounceText(x.pl); w.letters = PLX.breakdown(x.pl); }
@@ -274,42 +283,56 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
           saveUserData(); renderUser(); b.textContent = "✓ Fixed"; b.disabled = true;
         });
       }
-    } catch (e) { out(`<div class="ai-res bad">${esc(errText(e))}</div>`); }
-    btn.disabled = false; btn.textContent = "🔍 Review my words";
+    } catch (e) { if (revision === profile.revision()) out(`<div class="ai-res bad">${esc(errText(e))}</div>`); }
+    finally { btn.disabled = false; btn.textContent = "🔍 Review my words"; }
   };
 
   /* ---------- Chat ---------- */
-  const hist = [];
+  const histories = { learner: [], native: [] };
+  let hist = histories[profile.get()];
   let chatBusy = false;
   const bubble = (cls, html) => { const d = document.createElement("div"); d.className = "ai-msg " + cls; d.innerHTML = html; $("#ai-log").appendChild(d); $("#ai-log").scrollTop = 1e6; return d; };
   async function sendVoice(audio, language) {
     if (chatBusy) throw new Error("Wait for the tutor’s reply before sending another message.");
+    const revision = profile.revision();
     chatBusy = true; $("#ai-send").disabled = true;
     const wait = bubble("a", "Listening to your voice message…");
     try {
-      const { transcript, reply } = await askVoice(audio, language, [{ role: "system", content: SYS_CHAT }].concat(hist.slice(-10)));
+      const { transcript, reply } = await askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS_CHAT) }].concat(hist.slice(-10)));
+      if (revision !== profile.revision()) return;
       wait.remove();
       const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
       PLVoice.attachAudio(note, audio);
       hist.push({ role: "user", content: transcript }, { role: "assistant", content: reply });
       bubble("a", fmt(reply));
-    } catch (e) { wait.remove(); throw e; }
+    } catch (e) { wait.remove(); if (revision === profile.revision()) throw e; }
     finally { chatBusy = false; $("#ai-send").disabled = false; }
   }
   async function send() {
     const q = $("#ai-q").value.trim(); if (!q || chatBusy || (voice && voice.recording())) return;
+    const revision = profile.revision();
     chatBusy = true; $("#ai-send").disabled = true;
     $("#ai-q").value = ""; bubble("u", esc(q));
     const wait = bubble("a", "…");
-    const ctx = val("f-pl") ? `\n(The learner is currently typing in the form: Polish="${val("f-pl")}", English="${val("f-en")}")` : "";
+    const ctx = val("f-pl") ? "\nForm draft, context only; do not proofread unless asked: " + JSON.stringify({pl:val("f-pl").slice(0,80),en:val("f-en").slice(0,60)}) : "";
     hist.push({ role: "user", content: q });
     try {
-      const a = await ask([{ role: "system", content: SYS_CHAT + ctx }].concat(hist.slice(-10)), { max: 500 });
+      const a = await ask([{ role: "system", content: profile.prompt("chat", SYS_CHAT) + ctx }].concat(hist.slice(-10)), { max: isNative() ? 700 : 500 });
+      if (revision !== profile.revision()) return;
       hist.push({ role: "assistant", content: a }); wait.innerHTML = fmt(a);
-    } catch (e) { hist.pop(); wait.innerHTML = `<span class="bad">${esc(errText(e))}</span>`; }
-    chatBusy = false; $("#ai-send").disabled = false;
-    $("#ai-log").scrollTop = 1e6;
+    } catch (e) { if (revision === profile.revision()) { hist.pop(); wait.innerHTML = `<span class="bad">${esc(errText(e))}</span>`; } }
+    finally { chatBusy = false; $("#ai-send").disabled = false; $("#ai-log").scrollTop = 1e6; }
   }
+  function syncProfile() {
+    if (voice) voice.cancel();
+    hist = histories[profile.get()];
+    $("#ai-log").replaceChildren();
+    hist.forEach(m => bubble(m.role === "user" ? "u" : "a", m.role === "user" ? esc(m.content) : fmt(m.content)));
+    $("#ai-q").placeholder = isNative() ? "Porozmawiajmy o języku, stylu lub nauczaniu…" : "Ask: why is it 'kawę' not 'kawa'?";
+    out(""); last = null;
+  }
+  document.addEventListener("pl-profile-change", syncProfile);
+  syncProfile();
   $("#ai-send").onclick = send;
   $("#ai-q").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   window.PLAI = { ask, askVoice, ready, errText };

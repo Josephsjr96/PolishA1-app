@@ -1,0 +1,31 @@
+{
+  "scope": "Synthetic Polish examples; human linguistic review required. No claim of guaranteed native accuracy.",
+  "results": [
+    {
+      "case": "teacher-discussion",
+      "question": "Cześć. Jestem nauczycielką języka polskiego. Jak odróżniać błąd od celowej stylizacji? Bez korekty mojej wiadomości.",
+      "answer": "Cześć. Najpraktyczniejsze kryterium to **spójność z konwencją tekstu** i powtarzalność zjawiska. Celowa stylizacja zwykle jest sygnalizowana kontekstem (gatunek, narrator, cytat, rejestr mówiony) i działa konsekwentnie; błąd pojawia się punktowo, wbrew zamierzonemu rejestrowi.\n\nWarto pytać: czy forma jest motywowana funkcją (charakteryzacja bohatera, gwara, archaizacja, kolokwializacja), czy tylko „wyszła”? Czy autor utrzymuje ją świadomie w całym fragmencie? Czy da się wskazać regułę, którą łamie, i po co?\n\nPrzy wątpliwościach nie przesądzaj — zaznacz interpretację i zapytaj autora o intencję. W ocenie szkolnej rozdzielaj **poprawność** od **trafności stylistycznej**: to różne kryteria.",
+      "finishReason": "stop",
+      "status": "response received"
+    },
+    {
+      "case": "regional-variation",
+      "question": "Czy „idę na pole” jest niepoprawne w całej Polsce? Wyjaśnij krótko różnicę między regionalizmem a błędem.",
+      "answer": "Nie, „idę na pole” nie jest błędem w całej Polsce. W wielu regionach, zwłaszcza na południu i wschodzie, „pole” oznacza też „dwór, podwórze” i taki zwrot jest naturalny, choć regionalny. W normie ogólnej częściej powie się „idę na dwór” lub „idę na podwórze”.\n\nRegionalizm to forma poprawna na swoim obszarze, poza nim może być niezrozumiała lub brzmieć obco. Błąd to forma niezgodna z systemem językowym albo z normą w danym kontekście. Granica bywa płynna: to, co dziś regionalne, może z czasem wejść do obiegu ogólnego — albo pozostać wyłącznie lokalne.",
+      "finishReason": "stop",
+      "status": "response received"
+    },
+    {
+      "case": "requested-correction",
+      "question": "Sprawdź pisownię tego zdania: „Włanczam komputer.” Podaj krótko poprawkę i uzasadnienie.",
+      "answer": "Poprawnie: **„Włączam komputer.”**\n\nUzasadnienie: w czasowniku *włączać* piszemy **ą** (a nie *an*), bo to forma od *włączyć* — oboczność ącz/ącz, jak w *włącza, włączają*. „Włanczam” to zapis fonetyczny, niezgodny z normą ortograficzną.",
+      "finishReason": "stop",
+      "status": "response received"
+    }
+  ],
+  "review": {
+    "modeBehavior": "The three synthetic examples received natural Polish discussion, regional-usage discussion, and an explicitly requested spelling correction. No A1 pronunciation scaffolding was added.",
+    "linguisticLimitation": "The spelling correction was correct, but its explanation included the spurious phrase oboczność ącz/ącz. The policy does not guarantee expert linguistic accuracy.",
+    "completeResponses": true
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "results": [
+    {
+      "name": "Default learner mode; synchronized accessible controls; no unsolicited AI calls",
+      "pass": true
+    },
+    {
+      "name": "Native tutor uses maintained Markdown, peer greeting, native chips and isolated history",
+      "pass": true
+    },
+    {
+      "name": "Native assistant honors mode without treating the open A1 page as user proficiency",
+      "pass": true
+    },
+    {
+      "name": "Explicit proofreading preserves valid regional text; hides beginner pronunciation; no silent edits",
+      "pass": true
+    },
+    {
+      "name": "Saved-word review also uses native guidance and leaves storage unchanged",
+      "pass": true
+    },
+    {
+      "name": "Mode switching restores learner history and keeps native context out of learner requests",
+      "pass": true
+    },
+    {
+      "name": "Delayed response cannot cross a mode change",
+      "pass": true
+    },
+    {
+      "name": "Assistant discards a delayed reply after a mode switch",
+      "pass": true
+    },
+    {
+      "name": "Native mode and native history survive reload; legacy learner storage is preserved",
+      "pass": true
+    },
+    {
+      "name": "Both modes fit mobile and desktop without page overflow",
+      "pass": true
+    },
+    {
+      "name": "Installed app caches both profiles and Markdown policy for offline reload",
+      "pass": true
+    }
+  ],
+  "errors": [],
+  "modelResponses": "Mocked; validates request instructions and UI, not live model linguistic accuracy."
+}
