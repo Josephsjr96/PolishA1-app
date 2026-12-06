@@ -15,6 +15,7 @@
     .pl-v-time{font-variant-numeric:tabular-nums}
     .pl-v-hint{color:var(--muted);font-size:.7rem;white-space:nowrap}
     .pl-v-cancel,.pl-v-retry,.pl-v-discard{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:5px;border:0;border-radius:50%;background:transparent;color:var(--text);cursor:pointer}
+    .pl-v-language{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.72rem;padding:3px 0}.pl-v-language select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--muted);border-radius:6px;padding:3px 6px}
     .pl-v-status{color:var(--muted);font-size:.74rem;line-height:1.4;padding:4px 0}
     .pl-v-error{display:flex;align-items:center;gap:6px;padding-bottom:4px}
     .pl-v-retry{border-radius:16px;padding:5px 12px;background:var(--card2)}
@@ -29,7 +30,37 @@
   `;
   document.head.appendChild(style);
   function clock(ms) { const sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  // Send a complete, browser-decoded PCM file rather than device-specific AAC/Opus containers.
+  async function normalizeAudio(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error('This browser cannot prepare voice audio. Open the app in Safari or Chrome, or type your message.');
+    const decoder = new AC();
+    try {
+      const audio = await decoder.decodeAudioData(await blob.arrayBuffer());
+      if (audio.duration < 0.35) throw new Error('The recording is too short. Hold the microphone and speak for a little longer.');
+      if (audio.duration > 61) throw new Error('Keep voice notes under one minute.');
+      const channels = Array.from({length:audio.numberOfChannels}, (_,i)=>audio.getChannelData(i));
+      const count = Math.floor(Math.min(60,audio.duration)*16000), wav = new ArrayBuffer(44+count*2), out=new DataView(wav);
+      const string=(at,text)=>{for(let i=0;i<text.length;i++)out.setUint8(at+i,text.charCodeAt(i));};
+      string(0,'RIFF');out.setUint32(4,36+count*2,true);string(8,'WAVE');string(12,'fmt ');out.setUint32(16,16,true);
+      out.setUint16(20,1,true);out.setUint16(22,1,true);out.setUint32(24,16000,true);out.setUint32(28,32000,true);
+      out.setUint16(32,2,true);out.setUint16(34,16,true);string(36,'data');out.setUint32(40,count*2,true);
+      let peak=0;
+      for(let i=0;i<count;i++){
+        const from=Math.floor(i*audio.sampleRate/16000),to=Math.min(audio.length,Math.max(from+1,Math.floor((i+1)*audio.sampleRate/16000)));
+        let sample=0;for(const channel of channels)for(let k=from;k<to;k++)sample+=channel[k];
+        sample=Math.max(-1,Math.min(1,sample/((to-from)*channels.length)));peak=Math.max(peak,Math.abs(sample));
+        out.setInt16(44+i*2,sample<0?sample*32768:sample*32767,true);
+      }
+      if (peak<0.0001) throw new Error('The microphone recorded silence. Check microphone access and record again.');
+      return new Blob([wav],{type:'audio/wav'});
+    } catch(e) {
+      if (e.name==='EncodingError' || e.name==='NotSupportedError') throw new Error('This recording could not be read. Record again, or open the app in Safari or Chrome rather than an in-app browser.');
+      throw e;
+    } finally { await decoder.close().catch(()=>{}); }
+  }
   window.PLVoice = {
+    normalizeAudio,
     attachAudio(bubble, blob) {
       const audio = document.createElement('audio');
       audio.controls = true; audio.className = 'pl-audio-note'; audio.setAttribute('aria-label', 'Sent voice message');
@@ -42,6 +73,7 @@
     mount({ input, before, sendButton, onSend }) {
       const box = document.createElement('div'); box.className = 'pl-voice';
       box.innerHTML = `<div class="pl-v-live" hidden><button type="button" class="pl-v-cancel" aria-label="Cancel recording">${trashIcon}</button><span class="pl-v-dot"></span><span class="pl-v-time">0:00</span><canvas width="240" height="56" aria-label="Microphone activity"></canvas><span class="pl-v-hint">← Cancel</span></div>
+        <label class="pl-v-language">Voice language <select aria-label="Voice language"><option value="pl">Polski</option><option value="en">English</option></select></label>
         <div class="pl-v-status" role="status" aria-live="polite" hidden></div>
         <div class="pl-v-error" hidden><button type="button" class="pl-v-retry">Retry</button><button type="button" class="pl-v-discard" aria-label="Discard failed voice message">${trashIcon}</button></div>`;
       before.before(box);
@@ -53,10 +85,16 @@
       const root = before.closest('#ag-panel') || before.parentElement;
       live.title = 'Slide left to cancel; slide up to lock recording.';
       const available = !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-      let session = null, uploading = false, failedNote = null, pointer = null;
+      let session = null, uploading = false, failedNote = null, pointer = null, epoch = 0;
+      const language = box.querySelector('select');
+      const languageKey = () => 'pl_voice_language_' + (window.PLProfile?.get() || 'learner');
+      function loadLanguage() { try { language.value = localStorage.getItem(languageKey()) === 'en' ? 'en' : 'pl'; } catch { language.value = 'pl'; } }
+      loadLanguage();
+      language.onchange=()=>{try{localStorage.setItem(languageKey(),language.value);}catch{}};
       function message(text = '') { status.textContent = text; status.hidden = !text; }
       function update() {
         const recording = !!session, locked = recording && session.locked;
+        language.disabled=recording || uploading;
         input.hidden = recording; root.classList.toggle('pl-recording', recording);
         mic.hidden = !recording && !!input.value.trim();
         sendButton.hidden = recording || !input.value.trim();
@@ -85,16 +123,26 @@
         release(s); restore(s); message();
       }
       async function upload(note) {
-        uploading = true; failedNote = null; update(); message('Sending voice…');
-        try { await onSend(note.blob, 'auto'); message(); }
-        catch (e) { failedNote = note; message(e.message || 'Could not send your voice message. Tap Retry.'); }
-        finally { uploading = false; update(); }
+        const generation=epoch;
+        uploading = true; failedNote = null; update(); message('Preparing voice…');
+        try {
+          note.ready ||= await normalizeAudio(note.blob);
+          if(generation!==epoch)return;
+          message('Sending voice…');
+          await onSend(note.ready,note.language);
+          if(generation===epoch)message();
+        } catch (e) {
+          if(generation!==epoch)return;
+          // Retry only usable audio. Broken/empty recordings need a new recording.
+          failedNote = note.ready ? note : null;
+          message(e.message || 'Could not send your voice message. Tap Retry.');
+        } finally { uploading = false; update(); }
       }
       function finish() {
         const s = session; if (!s || s.finish) return;
         s.finish = true; update();
         if (s.recorder?.state === 'recording') {
-          s.duration = Date.now() - s.started; s.recorder.stop(); release(s);
+          s.duration = Date.now() - s.started; s.recorder.stop(); // Wait for final dataavailable/onstop before releasing microphone tracks.
         }
       }
       async function start(locked = false) {
@@ -102,7 +150,7 @@
         if (active) active();
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         document.querySelectorAll('.pl-audio-note').forEach(audio => audio.pause());
-        const s = { sendDisabled: sendButton.disabled, chunks: [], bytes: 0, locked };
+        const s = { sendDisabled: sendButton.disabled, chunks: [], bytes: 0, locked, language:language.value };
         session = s; active = cancel;
         input.readOnly = true; sendButton.disabled = true; update(); message('Starting microphone…');
         $('.pl-v-time').textContent = '0:00';
@@ -125,7 +173,7 @@
             const blob = new Blob(s.chunks, { type: s.recorder.mimeType });
             if (!blob.size || s.duration < 250) { message('Hold the microphone a little longer to record.'); return; }
             // Releasing the microphone is the send action; there is no review step.
-            upload({ blob });
+            upload({ blob, language:s.language });
           };
           s.started = Date.now(); s.recorder.start(250); message();
           s.timer = setInterval(() => { $('.pl-v-time').textContent = clock(Date.now() - s.started); if (Date.now() - s.started >= MAX_MS) finish(); }, 200);
@@ -175,6 +223,7 @@
       $('.pl-v-discard').onclick = () => { failedNote = null; message(); update(); };
       input.addEventListener('input', update);
       new MutationObserver(update).observe(sendButton, { attributes: true, attributeFilter: ['disabled'] });
+      document.addEventListener('pl-profile-change',()=>{epoch++;cancel();failedNote=null;message();loadLanguage();update();});
       document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
       document.addEventListener('keydown', event => { if (event.key === 'Escape') cancel(); });
       window.addEventListener('pagehide', cancel);

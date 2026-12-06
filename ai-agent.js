@@ -1,7 +1,8 @@
 /* ai-agent.js — floating Polish tutor on every tab (chat bubble → panel with quick replies).
    Same AI backend as the My Polish assistant (PLAI.ask → your Worker, login + subscription rules apply).
    Load after ai-helper.js. */
-(function () {
+(async function () {
+  if(!window.PLProfile)await window.PLProfileReady;
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   const HKEY = "pl_agent_hist_v1";
@@ -121,7 +122,8 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
       if (revision !== profile.revision()) return;
       typing(true);
       const context = "\nCurrent app section (not proficiency): " + (tabLabel() || "Polish practice").slice(0,60);
-      const { transcript, reply } = await PLAI.askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS) + context }].concat(hist.slice(-10)));
+      const voiceContext = "\nSpeech input language: " + (language === "pl" ? "Polish" : "English") + ". A transcript can be wrong. Do not infer a new language or invent meaning from an unclear transcript; ask for clarification.";
+      const { transcript, reply } = await PLAI.askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS) + context + voiceContext }].concat(hist.slice(-10)));
       if (revision !== profile.revision()) return;
       typing(false);
       const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
@@ -210,4 +212,4 @@ Keep to A1 level. For a quiz, ask ONE question at a time, wait for the answer, t
     if (s && typeof speakPl === "function") return speakPl(s.dataset.say.replace(/&quot;/g, '"'));
     if (e.target.closest(".ag-go")) { close(); if (typeof switchTabById === "function") switchTabById("user"); window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
-})();
+})().catch(error=>console.error('[Tutor initialization]',error.message));

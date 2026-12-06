@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-06",
+  "observedFailure": "Live telemetry contained voice_transcription_failed / AiError from iPhone requests. Old logs did not contain sufficient provider details to prove the exact cause.",
+  "fixes": [
+    "Explicit Polish default and English selection",
+    "Wait for recorder stop before track cleanup",
+    "Browser decode and 16 kHz mono PCM WAV encoding",
+    "Local rejection of unreadable, silent or too-short recordings",
+    "Language frozen for retries; discard stale recordings on mode change",
+    "Versioned AI assets and missing-profile dependency recovery"
+  ],
+  "checks": {
+    "speakerModeBrowserWorkflows": 12,
+    "voiceBrowser": "PASS: actual MediaRecorder, typed fallback, cancellation, retry, Polish and English, native/learner context, mobile bounds",
+    "codecBrowser": "PASS: WAV, AAC/M4A, WebM, malformed and silent rejection",
+    "liveVoiceEndpoint": [
+      {
+        "file": "polish.wav",
+        "status": 200,
+        "transcript": "Dzień dobry.",
+        "reply": "Dzień dobry, w czym mogę pomóc?"
+      },
+      {
+        "file": "polish.m4a",
+        "status": 200,
+        "transcript": "Dzień dobry.",
+        "reply": "Dzień dobry, w czym mogę pomóc?"
+      }
+    ]
+  },
+  "limit": "Synthetic/public-domain test audio only. No private recordings stored. Physical iPhone/Instagram browser confirmation remains outstanding."
+}

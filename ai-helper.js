@@ -5,7 +5,16 @@
    The API key is NEVER stored in this file. You paste it in the app (saved in your browser only),
    or you point the app at a proxy (see deepseek-proxy-worker.js) so no key lives in the browser.
    Load AFTER easy-mode.js. */
-(function () {
+/* Recover older cached HTML that has not loaded the new speaker-mode modules yet. */
+window.PLProfileReady ||= window.PLProfile ? Promise.resolve() : (async () => {
+  const base = document.currentScript?.src || location.href;
+  for (const [file,loaded] of [['native-guidance.js',()=>window.PL_NATIVE_GUIDANCE],['speaker-profile.js',()=>window.PLProfile]]) {
+    if(loaded())continue;
+    await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=new URL(file+'?v=voice-pl-20261206-1',base).href;script.onload=resolve;script.onerror=()=>reject(new Error('AI settings could not load. Refresh the page when online.'));document.head.appendChild(script);});
+  }
+})();
+(async function () {
+  if(!window.PLProfile)await window.PLProfileReady;
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   /* ===== PUBLISHING: paste your Cloudflare Worker URL here (it is NOT a secret). =====
@@ -67,7 +76,7 @@
     const url = new URL(proxy);
     url.pathname = url.pathname.replace(/\/$/, "") + "/voice";
     const form = new FormData();
-    const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
+    const extension = audio.type.includes("wav") ? "wav" : audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
     form.append("audio", audio, "voice-note." + extension);
     form.append("language", language); form.append("messages", JSON.stringify(messages));
     const headers = {};
@@ -298,7 +307,8 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
     chatBusy = true; $("#ai-send").disabled = true;
     const wait = bubble("a", "Listening to your voice message…");
     try {
-      const { transcript, reply } = await askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS_CHAT) }].concat(hist.slice(-10)));
+      const voiceContext = "\nSpeech input language: " + (language === "pl" ? "Polish" : "English") + ". A transcript can be wrong. Do not infer a new language or invent meaning from an unclear transcript; ask for clarification.";
+      const { transcript, reply } = await askVoice(audio, language, [{ role: "system", content: profile.prompt("chat", SYS_CHAT) + voiceContext }].concat(hist.slice(-10)));
       if (revision !== profile.revision()) return;
       wait.remove();
       const note = bubble("u", '<span class="pl-transcript-label">Transcript</span>' + esc(transcript));
@@ -336,4 +346,4 @@ When you give Polish, add an easy pronunciation in brackets like (dzen-KOO-yeh) 
   $("#ai-send").onclick = send;
   $("#ai-q").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   window.PLAI = { ask, askVoice, ready, errText };
-})();
+})().catch(error=>{console.error('[AI initialization]',error.message);const host=document.querySelector('#user');if(host){const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent='The AI settings could not load. Refresh the page when online.';host.prepend(notice);}});

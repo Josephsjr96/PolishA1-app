@@ -38,3 +38,9 @@ Add a **Workers AI binding** named `AI` to `flat-waterfall-436c`. It runs `@cf/o
 The server bounds uploads to 2 MB of audio plus 64 KB form overhead, rejects unsupported content types and origins, and returns explicit errors for rate limits, empty speech, and unavailable providers. Notes are not persisted by the Worker. Cloudflare Workers AI usage is billed or limited according to your account plan. Diagnostics at the Worker URL should report both `keyConfigured: true` and `voiceConfigured: true`.
 
 Checks: `node tests/voice-worker.test.mjs` runs backend contract tests. `node tests/voice-browser.cjs` runs browser integration checks with Playwright installed and Chromium available; `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH` can override their paths. It uses a simulated microphone with native MediaRecorder, intercepted AI responses, and no browser SpeechRecognition. The browser checks cover immediate upload on release, slide-left cancellation, swipe-up locking, retry, keyboard controls, microphone cleanup, and mobile layout. Live backend transcription was also verified using a seven-second public Whisper audio fixture converted to WebM/Opus.
+
+## Explicit speech language and portable audio
+
+The frontend defaults to `language=pl`, with an explicit English choice (`en`) inside both AI voice controls. Recordings are normalized locally to 16 kHz, mono, signed 16-bit PCM WAV. The existing Worker already accepts this format and language hint, so this frontend fix does not require replacing the deployed Worker or changing its bindings/secrets. Preserve support for legacy `auto` clients until they update.
+
+Run `node tests/voice-codec.cjs` with Playwright available to exercise public-domain fixtures in WAV, AAC and WebM, plus local rejection of broken and silent recordings. `tests/fixtures/README.txt` records the source. Versioned AI script URLs and the new service-worker cache prevent old/new dependency mismatches.

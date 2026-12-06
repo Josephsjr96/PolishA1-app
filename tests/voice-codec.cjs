@@ -1,0 +1,11 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+try{const p=await browser.newPage();await p.goto('file://'+path.resolve(__dirname,'../index.html'));await p.waitForFunction(()=>window.PLVoice);
+for(const [file,type]of[['wav','audio/wav'],['m4a','audio/mp4'],['webm','audio/webm']]){
+const base64=(await fs.readFile(path.join(__dirname,'fixtures/polish-greeting.'+file))).toString('base64');
+const result=await p.evaluate(async({base64,type})=>{const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),blob=await PLVoice.normalizeAudio(new Blob([bytes],{type})),view=new DataView(await blob.arrayBuffer());return {type:blob.type,size:blob.size,header:String.fromCharCode(...new Uint8Array(view.buffer,0,4)),sampleRate:view.getUint32(24,true),channels:view.getUint16(22,true),bits:view.getUint16(34,true),seconds:(blob.size-44)/32000}}, {base64,type});
+assert.equal(result.type,'audio/wav');assert.equal(result.header,'RIFF');assert.equal(result.sampleRate,16000);assert.equal(result.channels,1);assert.equal(result.bits,16);assert.ok(result.seconds>1&&result.seconds<2);console.log('PASS '+file+' → 16 kHz mono PCM WAV');}
+const malformed=await p.evaluate(async()=>{try{await PLVoice.normalizeAudio(new Blob([new Uint8Array([0,1,2,3])],{type:'audio/mp4'}));return ''}catch(e){return e.message}});assert.match(malformed,/could not be read/);
+const silent=await p.evaluate(async()=>{const wav=new ArrayBuffer(32044),v=new DataView(wav),str=(i,s)=>[...s].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)));str(0,'RIFF');v.setUint32(4,32036,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,32000,true);try{await PLVoice.normalizeAudio(new Blob([wav],{type:'audio/wav'}));return ''}catch(e){return e.message}});assert.match(silent,/silence/);console.log('PASS broken containers and silence rejected before upload');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

@@ -43,6 +43,10 @@
     {
       "name": "Installed app caches both profiles and Markdown policy for offline reload",
       "pass": true
+    },
+    {
+      "name": "Older cached HTML loads missing profile dependencies without crashing AI",
+      "pass": true
     }
   ],
   "errors": [],

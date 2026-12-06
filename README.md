@@ -6,7 +6,7 @@ The native instructions live in [NATIVE_SPEAKERS.md](NATIVE_SPEAKERS.md). They d
 
 Tutor histories are stored separately per mode; existing learner history is preserved. The writing helper also separates its in-session contexts. Replies arriving after a mode switch are ignored. The service worker caches the new profile/policy assets under a new cache version. Existing course lessons remain the A1 curriculum; native mode changes AI interaction, not the lesson syllabus or underlying model.
 
-Validation: `node tests/speaker-mode.mjs` (install Playwright or set `PLAYWRIGHT_MODULE`) runs 11 browser workflows with mocked AI responses, including both chat paths, proofreading, delayed replies, preserved histories, mobile bounds and offline reload. See `tests/speaker-mode-results.json`. `tests/check-live-native.py` is an optional live smoke check using synthetic examples; it needs the configured proxy to accept the request. Prompt/UI checks do not prove linguistic accuracy. Live examples confirmed the native interaction style, but also exposed an inaccurate grammatical explanation; see `tests/live-native-results.json`. This is a mode and guidance improvement, not a claim of expert-level correctness.
+Validation: `node tests/speaker-mode.mjs` (install Playwright or set `PLAYWRIGHT_MODULE`) runs 12 browser workflows with mocked AI responses, including both chat paths, proofreading, delayed replies, preserved histories, mobile bounds and offline reload. See `tests/speaker-mode-results.json`. `tests/check-live-native.py` is an optional live smoke check using synthetic examples; it needs the configured proxy to accept the request. Prompt/UI checks do not prove linguistic accuracy. Live examples confirmed the native interaction style, but also exposed an inaccurate grammatical explanation; see `tests/live-native-results.json`. This is a mode and guidance improvement, not a claim of expert-level correctness.
 
 
 ---
@@ -40,7 +40,7 @@ iOS — Share → Add to Home Screen
 Desktop — install icon in the address bar
 
 🔊 Sound
-🎙 Voice messages: open **Pan Tutor** or the **AI Assistant** in My Polish. **Hold the microphone, speak, and release to send.** Slide left to cancel; slide up to lock recording, then tap the send arrow to finish. A quick tap also starts hands-free recording. Press Escape, the trash button, or close the tutor to cancel. There is no preview or confirmation step. Notes can be up to one minute / 2 MB; reaching the limit sends the note. Language is detected automatically. Type in the composer to switch from the microphone to the text Send button.
+🎙 Voice messages: open **Pan Tutor** or the **AI Assistant** in My Polish. **Hold the microphone, speak, and release to send.** Slide left to cancel; slide up to lock recording, then tap the send arrow to finish. A quick tap also starts hands-free recording. Press Escape, the trash button, or close the tutor to cancel. There is no preview or confirmation step. Notes can be up to one minute / 2 MB; reaching the limit sends the note. Recordings are decoded locally and sent as mono 16 kHz PCM WAV after the recorder finishes saving its audio. Broken, silent and very short recordings are rejected before upload. Choose **Polski** (default) or **English** in the voice controls. The app sends this explicit language to transcription; native mode does not rely on automatic language detection. Type in the composer to switch from the microphone to the text Send button.
 
 The browser records audio with MediaRecorder and uploads it on release (or when you finish a locked recording). The Cloudflare Worker transcribes it with Workers AI Whisper and passes the transcript to the DeepSeek tutor with conversation history. Both the transcript and reply appear in the chat. HTTPS or localhost and microphone permission are required. No extra API key is needed in the browser, and browser speech recognition is not used.
 
@@ -88,3 +88,11 @@ MIT
 Made by Joe.
 
 Powodzenia! 🇵🇱
+
+## Voice reliability update · 6 December 2026
+
+The recorder now waits for its final audio data before stopping microphone tracks, decodes the complete recording in the browser, and sends a consistent mono 16 kHz WAV file. Speech input defaults to Polish with an explicit English option. Voice-language preferences are separate per speaker mode; failed recordings cannot be retried under a different mode. Native conversations receive the chosen speech-language context and ask for clarification when a transcript is unclear.
+
+AI scripts use a shared release query to prevent mixing old cached helpers with new profile modules. Older HTML can load missing profile dependencies before creating either AI interface. No main-page speaker selector was added.
+
+`tests/voice-codec.cjs` covers WAV, AAC/M4A and WebM decoding plus malformed/silent rejection. The recording browser test covers actual MediaRecorder output, one-step send, retry, cancellation and both language/mode paths. Live tests with a public-domain Polish greeting returned HTTP 200 and “Dzień dobry.” from the existing voice service. These checks do not replace testing on a physical iPhone or establish the precise cause of every provider error.

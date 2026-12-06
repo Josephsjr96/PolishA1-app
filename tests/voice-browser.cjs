@@ -39,27 +39,28 @@ const root = path.resolve(__dirname, '..');
  }
  // Empty composer shows only a microphone; typed messages show only text Send.
  assert.equal(await page.locator('#ag-send').isVisible(),false);
- assert.equal(await tutor.locator('select').count(),0);
+ assert.equal(await tutor.locator('select').count(),1);
  assert.equal(await tutor.getByLabel('Voice message preview').count(),0);
  await page.locator('#ag-in').fill('Typed message');
  assert.equal(await mic(tutor).isVisible(),false);assert.equal(await page.locator('#ag-send').isVisible(),true);
  await page.locator('#ag-in').fill('');
  // Hold/release sends actual audio immediately, with no review or second Send.
  await hold(tutor);assert.equal(uploads.length,0);await page.mouse.up();await sent(1);
- assert.equal(uploads[0].type.split(';')[0],'audio/webm');
- assert.deepEqual(Array.from(uploads[0].audio.slice(0,4)),[0x1a,0x45,0xdf,0xa3]);
- assert.equal(uploads[0].language,'auto');
+ assert.equal(uploads[0].type.split(';')[0],'audio/wav');
+ assert.deepEqual(Array.from(uploads[0].audio.slice(0,4)),[0x52,0x49,0x46,0x46]);
+ assert.equal(uploads[0].language,'pl');
  assert.equal(await tutor.getByLabel('Sent voice message').count(),1);
  assert.match(await page.locator('#ag-body').textContent(),/Dzień dobry/);
  // Sliding left cancels and never uploads.
  await hold(tutor);let pos=await mic(tutor).boundingBox();
  await page.mouse.move(pos.x-100,pos.y+20);await page.mouse.up();
  assert.equal(uploads.length,1);assert.equal(await page.locator('#ag-in').getAttribute('readonly'),null);
+ await tutor.getByLabel('Voice language',{exact:true}).selectOption('en');
  // Slide up locks recording; release does not send, tap the same button to send.
  await hold(tutor);pos=await mic(tutor).boundingBox();
  await page.mouse.move(pos.x+20,pos.y-80);await page.mouse.up();
  assert.equal(uploads.length,1);
- await tutor.getByRole('button',{name:'Send voice message',exact:true}).click();await sent(2);
+ await tutor.getByRole('button',{name:'Send voice message',exact:true}).click();await sent(2);assert.equal(uploads[1].language,'en');
  // A click/keyboard activation records hands-free; Escape cancels it.
  await mic(tutor).focus();await page.keyboard.press('Space');
  await tutor.getByRole('button',{name:'Send voice message',exact:true}).waitFor();await page.keyboard.press('Escape');
@@ -84,12 +85,12 @@ const root = path.resolve(__dirname, '..');
  await page.evaluate(()=>PLProfile.set('native'));
  await hold(helper);await page.mouse.up();
  await page.waitForFunction(()=>!document.querySelector('.ai-box .pl-v-mic').disabled);
- assert.equal(uploads.length,6);
+ assert.equal(uploads.length,6);assert.equal(uploads[5].language,'pl');
  assert.match(uploads[5].messages[0].content,/native Polish mode/);
  assert.ok(uploads[5].messages[0].content.length<=2500);
  assert.equal(uploads[5].messages.length,1);
  await page.locator('#ag-fab').click();await hold(tutor);await page.mouse.up();await sent(7);
- assert.match(uploads[6].messages[0].content,/native Polish mode/);
+ assert.match(uploads[6].messages[0].content,/native Polish mode/);assert.equal(uploads[6].language,'pl');
  assert.ok(uploads[6].messages[0].content.length<=2500);
  assert.equal(uploads[6].messages.length,1);
  await tutor.getByRole('button',{name:'Close',exact:true}).click();
