@@ -1,5 +1,5 @@
 /* Cache this app's complete local shell; online AI remains an optional network feature. */
-const CACHE_NAME = "polish-a1-speaker-mode-v2";
+const CACHE_NAME = "polish-a1-speaker-mode-v3";
 const SHELL = ["./", "index.html", "app-nav.js", "polish-engine.js", "polish-db.js", "easy-mode.js", "polish-db-additions.js", "voice-input.js", "native-guidance.js", "speaker-profile.js", "NATIVE_SPEAKERS.md", "ai-helper.js", "ai-agent.js", "manifest.json", "icon-192.png", "icon-512.png", "icon-192-maskable.png", "icon-512-maskable.png"];
 const assetURLs = new Set(SHELL.map((path) => new URL(path, self.registration.scope).href));
 self.addEventListener("install", (event) => {

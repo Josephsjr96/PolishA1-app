@@ -60,8 +60,6 @@
     #ag-body{min-height:0}#ag-panel>.pl-voice{flex-shrink:0}
   `;
   document.head.appendChild(style);
-  const strip = document.querySelector('.tabs');
-  if (strip) { const host = document.createElement('div'); host.id = 'speaker-profile'; strip.before(host); mount(host); }
   sync();
   window.addEventListener('load', sync);
   window.addEventListener('storage', event => { if (event.key === KEY || event.key === null) change(read(), false); });
